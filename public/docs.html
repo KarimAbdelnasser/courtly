@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%270%200%2032%2032%27%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%278%27%20fill%3D%27%23faf7f1%27%2F%3E%3Crect%20x%3D%275.6%27%20y%3D%279.4%27%20width%3D%2720.8%27%20height%3D%2713.2%27%20rx%3D%271.8%27%20fill%3D%27none%27%20stroke%3D%27%23d9482b%27%20stroke-width%3D%272.6%27%2F%3E%3Cpath%20d%3D%27M5.6%2016h20.8%27%20stroke%3D%27%2317140f%27%20stroke-width%3D%272.6%27%2F%3E%3C%2Fsvg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Courtly — API documentation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header class="top"><div class="brand">Courtly<span class="dot">.</span></div><div class="top-right"><a class="link" href="/">← Back to booking</a></div></header>
+<main class="wrap docs" style="max-width:860px">
+  <h1 style="font-family:'Instrument Serif',serif;font-size:40px;font-weight:400;margin-bottom:10px">API documentation</h1>
+  <p class="lede">Courtly books padel courts. The interesting part is not the booking form, it is what happens when two players pick the same slot in the same millisecond.</p>
+
+  <div class="card">
+    <h3>The lock</h3>
+    <p>A booking is one transaction. It reads the slot row with <span class="mono">for update</span>, which takes a row lock, then inserts the booking and flips the slot to booked.</p>
+    <div class="code">begin;
+select status, price from slots where id = $1 for update;
+-- if status <> 'open': rollback and answer 409
+insert into bookings (id, slot_id, court_id, player, reference) values (...);
+update slots set status = 'booked' where id = $1;
+commit;</div>
+    <p style="margin-top:12px">The second transaction blocks on the row until the first commits, then reads <span class="mono">status = 'booked'</span> and rolls back with a 409. No double booking, no "last write wins", no application-level mutex that breaks when a second server appears.</p>
+  </div>
+
+  <div class="card">
+    <h3>Endpoints</h3>
+    <table><tbody>
+      <tr><td>GET /api/venues</td><td>venues with their court counts</td></tr>
+      <tr><td>GET /api/availability?venue=&date=</td><td>courts and every slot for one day, with status, price, and who holds or booked it</td></tr>
+      <tr><td>POST /api/bookings</td><td><span class="mono">{"slot_id","player"}</span> — 201 booked, 409 if taken</td></tr>
+      <tr><td>POST /api/holds</td><td><span class="mono">{"slot_id","player"}</span> — takes the slot for 120 seconds</td></tr>
+      <tr><td>POST /api/holds/:id/confirm</td><td>turns a live hold into a booking; 409 if it expired</td></tr>
+      <tr><td>DELETE /api/holds/:id</td><td>drops a hold, slot goes back to open</td></tr>
+      <tr><td>POST /api/race</td><td><span class="mono">{"slot_id","contenders"}</span> — fires N parallel booking attempts and returns every result</td></tr>
+      <tr><td>GET /api/bookings?player=</td><td>confirmed bookings, optionally for one player</td></tr>
+      <tr><td>DELETE /api/bookings/:id</td><td>cancels and releases the slot, in a transaction</td></tr>
+      <tr><td>GET /api/stats</td><td>open, held and booked counts</td></tr>
+    </tbody></table>
+  </div>
+
+  <div class="card">
+    <h3>Race it yourself</h3>
+    <div class="code">curl -X POST https://courtly.vercel.app/api/race \
+  -H "content-type: application/json" \
+  -d '{"slot_id":"slot_…","contenders":6}'
+
+{
+  "contenders": 6,
+  "winners": 1,
+  "elapsed_ms": 815,
+  "results": [
+    { "player": "Nour",    "status": 201, "code": "booked",     "ms": 812 },
+    { "player": "Hassan",  "status": 409, "code": "slot_taken", "ms": 800 },
+    { "player": "Mariam",  "status": 409, "code": "slot_taken", "ms": 796 }
+  ]
+}</div>
+    <p style="margin-top:12px">Every contender runs on its own connection and its own transaction. Exactly one wins; the rest are rejected inside the database, not by a check the application hopes is fast enough.</p>
+  </div>
+
+  <div class="card">
+    <h3>Holds</h3>
+    <p>A hold takes the same row lock, then parks the slot for 120 seconds so a player can finish checkout. Expired holds are released lazily: every availability read and every booking attempt first deletes expired holds and reopens their slots, so a crashed browser never strands a court.</p>
+  </div>
+</main>
+<footer class="foot"><span>Courtly — a portfolio demo on Vercel + Neon Postgres.</span><span class="mono">row locks, not hope</span></footer>
+</body>
+</html>

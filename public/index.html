@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%270%200%2032%2032%27%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%278%27%20fill%3D%27%23faf7f1%27%2F%3E%3Crect%20x%3D%275.6%27%20y%3D%279.4%27%20width%3D%2720.8%27%20height%3D%2713.2%27%20rx%3D%271.8%27%20fill%3D%27none%27%20stroke%3D%27%23d9482b%27%20stroke-width%3D%272.6%27%2F%3E%3Cpath%20d%3D%27M5.6%2016h20.8%27%20stroke%3D%27%2317140f%27%20stroke-width%3D%272.6%27%2F%3E%3C%2Fsvg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Courtly — padel court reservations, without the double booking</title>
+<meta name="description" content="Book a padel court. When two players pick the same slot at the same moment, exactly one gets it." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header class="top">
+  <div class="brand">Courtly<span class="dot">.</span></div>
+  <div class="top-right">
+    <label class="who">You are <input id="player" value="Nour" maxlength="20" /></label>
+    <a class="link" href="/docs.html">API</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>Book the court. Not the argument.</h1>
+      <p class="lede">Every slot is one row in Postgres. A booking takes a row lock inside a transaction, so when two players press book at the same instant, one commits and the other gets a clean 409 — not two confirmations and a phone call to the club.</p>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="controls">
+    <div class="seg" id="venues"></div>
+    <div class="days" id="days"></div>
+  </section>
+
+  <section class="gridwrap">
+    <div class="gridhead"><span class="courtcol">Court</span><div class="hours" id="hours"></div></div>
+    <div id="grid" class="grid"></div>
+    <div class="legend">
+      <span><i class="sw open"></i>open</span><span><i class="sw held"></i>on hold</span><span><i class="sw booked"></i>booked</span><span><i class="sw mine"></i>yours</span>
+    </div>
+  </section>
+
+  <section class="race">
+    <div class="race-copy">
+      <h2>The race test</h2>
+      <p>Fire several players at the same slot, in parallel, right now. The server runs each attempt in its own transaction with <span class="mono">select … for update</span>. One wins.</p>
+      <div class="race-form">
+        <div class="field"><label>contenders</label><input id="contenders" type="number" value="6" min="2" max="8" /></div>
+        <button class="btn" id="holdBtn">Hold this slot</button>
+        <button class="btn ghost" id="raceBtn">Race for it</button>
+      </div>
+      <div class="picked dim" id="picked">Pick an open slot in the grid first.</div>
+    </div>
+    <div class="race-out" id="raceOut"><div class="placeholder">Results land here: one 201 and the rest 409.</div></div>
+  </section>
+
+  <section class="bookings">
+    <h2>Your bookings</h2>
+    <div id="myBookings" class="list"></div>
+  </section>
+</main>
+<div class="holdbar" id="holdbar"></div>
+<footer class="foot"><span>Courtly — padel reservations with real row-level locking.</span><span class="mono" id="host"></span></footer>
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

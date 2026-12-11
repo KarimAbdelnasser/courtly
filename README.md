@@ -13,7 +13,9 @@ Padel court bookings that cannot double-book. When two players press book on the
 
 ## Stack
 
-- Node.js 18+ and Postgres (`pg`), deployed as a Vercel function in `api/index.js`.
+- TypeScript on Node.js 18+, Postgres (`pg`), deployed as a Vercel function in `api/index.ts`.
+- `src/booking.ts` holds the booking rules (book, hold, confirm, cancel, race), `src/handler.ts` the routes, `src/db.ts` the pool, schema and seed.
+- Jest with ts-jest for tests, GitHub Actions for CI.
 - Vanilla JavaScript front end in `public/`, no framework and no build step.
 - Schema is created on first request (`create table if not exists`), so a fresh database seeds itself.
 
@@ -24,10 +26,10 @@ git clone <this repo>
 cd courtly
 npm install
 export DATABASE_URL=postgres://user:pass@host/db
-node dev.js            # http://localhost:3000
+npm run dev            # http://localhost:3000
 ```
 
-`dev.js` serves `public/` and mounts `api/index.js` as a Node handler. On first request the API creates its tables and seeds two venues, five courts and a week of slots.
+`dev.ts` serves `public/` and mounts the API handler. TLS is used for hosted databases and skipped for `localhost` or `sslmode=disable`. On first request the API creates its tables and seeds two venues, five courts and a week of slots.
 
 ## API
 
@@ -56,7 +58,20 @@ One function handles every route. A booking opens a transaction, selects the slo
 
 ## Tests and verification
 
-No automated suite in this repo yet. The behaviour is verified through the race endpoint, which is part of the product: five contenders against one slot returns one 201 and four 409s with individual timings, and the stats endpoint shows the booked count moving by exactly one.
+```bash
+npm run typecheck
+export TEST_DATABASE_URL=postgres://user:pass@localhost:5432/courtly_test
+npm test
+```
+
+Database tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, so a shell pointed at production cannot touch it; without it they are skipped. They run against a real Postgres because the guarantee lives in Postgres:
+
+- **Race**: eight concurrent bookings on one slot produce one 201 and seven 409s, repeated over ten fresh slots, and the slot ends with exactly one confirmed booking. Remove `for update` from `book()` and these tests fail.
+- **Holds**: a held slot refuses bookings, two concurrent holds let one through, an expired hold cannot be confirmed and goes back to open.
+- **Cancel**: the slot reopens and a booking cancels only once.
+- **HTTP**: the race, hold and confirm routes, input validation and unknown routes, through a real server.
+
+CI (`.github/workflows/ci.yml`) runs the type check and the full suite against a Postgres 16 service on every push.
 
 ## Notes
 
